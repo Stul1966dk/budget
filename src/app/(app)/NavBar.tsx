@@ -55,6 +55,13 @@ const LINKS = [
     label: "Rådgiver",
     icon: <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.4A8 8 0 1 1 21 12z" />,
   },
+  {
+    href: "/investeringer",
+    label: "Investeringer",
+    // Med 7 faner er der ikke plads til hele ordet i mobilmenuen.
+    shortLabel: "Invest.",
+    icon: <path d="M3 17l6-6 4 4 8-8M15 7h6v6" />,
+  },
 ];
 
 export function NavBar() {
@@ -108,14 +115,14 @@ export function NavBar() {
                 if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                 setPendingHref(link.href);
               }}
-              className={`flex min-h-16 flex-1 select-none flex-col items-center justify-center gap-1 px-0.5 text-center text-xs font-medium transition [-webkit-tap-highlight-color:transparent] sm:min-h-0 sm:flex-none sm:px-4 sm:py-3 sm:text-sm ${
+              className={`flex min-h-16 min-w-0 flex-1 select-none flex-col items-center justify-center gap-1 px-0 text-center text-[11px] font-medium transition [-webkit-tap-highlight-color:transparent] sm:min-h-0 sm:flex-none sm:px-4 sm:py-3 sm:text-sm ${
                 isActive
                   ? "text-forest-900 sm:border-b-2 sm:border-forest-900"
                   : "text-stone-500 hover:text-forest-900 active:text-forest-900"
               }`}
             >
               <span
-                className={`flex h-8 w-14 items-center justify-center rounded-full transition sm:hidden ${
+                className={`flex h-8 w-11 items-center justify-center rounded-full transition sm:hidden ${
                   isActive ? "bg-forest-100" : ""
                 }`}
                 aria-hidden="true"
@@ -132,7 +139,16 @@ export function NavBar() {
                   {link.icon}
                 </svg>
               </span>
-              {link.label}
+              {"shortLabel" in link ? (
+                <>
+                  <span className="sm:hidden" aria-hidden="true">
+                    {link.shortLabel}
+                  </span>
+                  <span className="sr-only sm:not-sr-only">{link.label}</span>
+                </>
+              ) : (
+                link.label
+              )}
             </Link>
           );
         })}
