@@ -5,6 +5,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { refreshAdvisorInsight } from "@/lib/advisor/refreshAdvisorInsight";
 import { buildBudgetSnapshot } from "@/lib/advisor/buildBudgetSnapshot";
+import { MAX_HISTORY_MESSAGES, toChatHistory } from "@/lib/advisor/toChatHistory";
 import { chatWithAdvisor, type ChatMessage } from "@/lib/advisor/chatWithAdvisor";
 import { describeAdvisorError } from "@/lib/advisor/describeAdvisorError";
 import { listAvailableModels } from "@/lib/advisor/advisorClient";
@@ -173,15 +174,19 @@ export async function askAdvisor(
     return { status: "error", message: "Ingen budgetdata endnu til at svare ud fra." };
   }
 
-  const { data: messageRows } = await supabase
+  // Også skjulte beskeder tages med, så rådgiveren husker, hvad I har talt om.
+  const { data: messageRows, error: historyError } = await supabase
     .from("advisor_messages")
-    .select("role, content")
-    .order("created_at");
+    .select("role, content, created_at")
+    .order("created_at", { ascending: false })
+    .order("role")
+    .limit(MAX_HISTORY_MESSAGES);
+  if (historyError) {
+    console.error("askAdvisor: kunne ikke hente historikken:", historyError.code, historyError.message);
+    return { status: "error", message: "Kunne ikke hente den tidligere samtale. Prøv igen." };
+  }
 
-  const history: ChatMessage[] = (messageRows ?? []).map((m) => ({
-    role: m.role as "user" | "assistant",
-    content: m.content,
-  }));
+  const history: ChatMessage[] = toChatHistory(messageRows ?? []);
   history.push({ role: "user", content: parsed.data.question });
 
   // Spørgsmål og svar gemmes først, når vi rent faktisk har et svar - ellers
@@ -213,16 +218,20 @@ export async function askAdvisor(
   return { status: "success" };
 }
 
-export async function clearAdvisorChat(): Promise<{
+/** Skjuler samtalen på skærmen. Intet slettes - rådgiveren har stadig historikken. */
+export async function hideAdvisorChat(): Promise<{
   status: "success" | "error";
   message?: string;
 }> {
   const supabase = await createClient();
-  const { error } = await supabase.from("advisor_messages").delete().not("id", "is", null);
+  const { error } = await supabase
+    .from("advisor_messages")
+    .update({ hidden_at: new Date().toISOString() })
+    .is("hidden_at", null);
 
   if (error) {
-    console.error("clearAdvisorChat: kunne ikke rydde samtalen:", error.code, error.message);
-    return { status: "error", message: "Kunne ikke rydde samtalen." };
+    console.error("hideAdvisorChat: kunne ikke skjule samtalen:", error.code, error.message);
+    return { status: "error", message: "Kunne ikke skjule samtalen." };
   }
 
   revalidatePath("/prognose");

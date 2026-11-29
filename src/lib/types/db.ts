@@ -72,6 +72,8 @@ export type AdvisorMessageRow = {
   role: "user" | "assistant";
   content: string;
   created_at: string;
+  /** Sat, når samtalen er skjult. Skjulte beskeder sendes stadig til AI'en. */
+  hidden_at: string | null;
 };
 
 export type ForecastSettingsRow = {

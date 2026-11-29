@@ -24,6 +24,7 @@ import {
   type AvailableModel,
 } from "@/lib/advisor/advisorClient";
 import { AdvisorChat } from "./AdvisorChat";
+import { sortChatOldestFirst } from "@/lib/advisor/toChatHistory";
 import { ForecastRangeSelector } from "./ForecastRangeSelector";
 import { ForecastSheet } from "./ForecastSheet";
 
@@ -75,7 +76,8 @@ export default async function PrognosePage({
     supabase
       .from("text_mappings")
       .select("id, comment, match_pattern, category_id, active"),
-    supabase.from("advisor_messages").select("*").order("created_at"),
+    // De nyeste først, så det er de ældste der falder ud ved en meget lang historik.
+    supabase.from("advisor_messages").select("*").order("created_at", { ascending: false }).limit(200),
     // Modellisten må aldrig vælte siden - fejler opslaget (manglende nøgle,
     // netværk ...), vises vælgeren bare deaktiveret.
     listAvailableModels().catch((err): AvailableModel[] | null => {
@@ -88,7 +90,7 @@ export default async function PrognosePage({
   const categories = (categoriesData ?? []) as Category[];
   const insight = (insightData ?? null) as AdvisorInsightRow | null;
   const settings = (settingsData ?? null) as ForecastSettingsRow | null;
-  const chatMessages = (chatMessagesData ?? []) as AdvisorMessageRow[];
+  const chatMessages = sortChatOldestFirst((chatMessagesData ?? []) as AdvisorMessageRow[]);
   const incomeOverride = settings?.monthly_income_override ?? null;
   const mappings = (mappingsData ?? []) as Pick<
     TextMappingRow,
