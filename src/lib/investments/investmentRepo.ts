@@ -3,6 +3,7 @@
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { fetchQuote } from "./yahooQuote";
+import type { Holding, HoldingsSnapshot } from "./performanceFile";
 import { fetchNews } from "./googleNews";
 import { AiError, runAnalysis, runProfile } from "./investmentAi";
 import type {
@@ -77,6 +78,21 @@ export const loadInvestmentSummaries = cache(async (): Promise<InvestmentSummary
     }))
     .sort(byName);
 });
+
+export async function loadHoldings(supabase: Supabase): Promise<HoldingsSnapshot> {
+  const { data, error } = await supabase
+    .from("investment_holdings")
+    .select("holdings, files, imported_at, links")
+    .eq("id", 1)
+    .single();
+  if (error) dbFail("beholdningen", error);
+  return {
+    holdings: data.holdings as Holding[],
+    files: data.files as number,
+    importedAt: data.imported_at ? Date.parse(data.imported_at) : null,
+    links: data.links as Record<string, string>,
+  };
+}
 
 export async function loadInvestmentDetail(supabase: Supabase, id: string): Promise<InvestmentDetail | null> {
   const [stockRes, newsRes, analysesRes] = await Promise.all([

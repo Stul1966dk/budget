@@ -1,14 +1,19 @@
 import Link from "next/link";
-import { loadInvestmentSummaries } from "@/lib/investments/investmentRepo";
+import { createClient } from "@/lib/supabase/server";
+import { loadHoldings, loadInvestmentSummaries } from "@/lib/investments/investmentRepo";
 import { formatAgo } from "@/lib/investments/formatInvestment";
 import { PERIODS } from "@/lib/investments/types";
+import { HoldingLine, HoldingsPanel } from "./Holdings";
 import { PerfLine, PriceLine, StancePill } from "./QuoteParts";
 
 export const maxDuration = 300;
 
 /** Fanens forside: alle papirer som kort. */
 export default async function InvestmentsOverviewPage() {
-  const summaries = await loadInvestmentSummaries();
+  const [summaries, snapshot] = await Promise.all([
+    loadInvestmentSummaries(),
+    createClient().then(loadHoldings),
+  ]);
   // Siden er dynamisk (cookies), så tidspunktet beregnes ved hver visning.
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
@@ -38,8 +43,11 @@ export default async function InvestmentsOverviewPage() {
     );
   }
 
+  const papers = summaries.map((s) => ({ id: s.id, name: s.name }));
+
   return (
     <section aria-label="Oversigt">
+      <HoldingsPanel snapshot={snapshot} papers={papers} />
       <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(15rem,1fr))]">
         {summaries.map((s) => {
           const a = s.latestAnalysis;
@@ -70,6 +78,7 @@ export default async function InvestmentsOverviewPage() {
               <p className="line-clamp-3 text-sm text-stone-600">
                 {a?.headline || "Hent nyheder og lav en AI analyse for at se en vurdering her."}
               </p>
+              <HoldingLine id={s.id} snapshot={snapshot} papers={papers} />
               <div className="mt-auto flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-stone-500">
                 <span>{counts.length ? `Nyheder · ${counts.join(" · ")}` : "Ingen nyheder hentet"}</span>
                 {a && <span>Analyse {formatAgo(a.createdAt, now)}</span>}

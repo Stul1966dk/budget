@@ -325,3 +325,80 @@ export async function importInvestments(
   done();
   return { status: "success", added, skipped, invalid };
 }
+
+// ---------------------------------------------------------------- beholdning
+
+const amount = z.number().finite().min(-1e12).max(1e12);
+const bankName = z.string().trim().min(1).max(80);
+
+const holdingsSchema = z.object({
+  files: z.number().int().min(1).max(20),
+  holdings: z
+    .array(
+      z.object({
+        name: bankName,
+        primo: amount,
+        transactions: amount,
+        dividends: amount,
+        ultimo: amount,
+        realised: amount,
+        unrealised: amount,
+        total: amount,
+      }),
+    )
+    .min(1, "Filerne indeholder ingen værdipapirer.")
+    .max(500),
+});
+
+/** Erstatter den gemte beholdning med indholdet af de uploadede filer. */
+export async function saveHoldings(input: unknown): Promise<Result> {
+  const parsed = holdingsSchema.safeParse(input);
+  if (!parsed.success) return { status: "error", message: firstIssue(parsed.error) };
+  const supabase = await createClient();
+  const now = new Date().toISOString();
+  const { error } = await supabase
+    .from("investment_holdings")
+    .update({ holdings: parsed.data.holdings, files: parsed.data.files, imported_at: now, updated_at: now })
+    .eq("id", 1);
+  if (error) {
+    console.error("saveHoldings:", error.code, error.message);
+    return { status: "error", message: "Beholdningen kunne ikke gemmes. Prøv igen." };
+  }
+  done();
+  return { status: "success" };
+}
+
+export async function linkHolding(name: string, paperId: string): Promise<Result> {
+  const parsed = z.object({ name: bankName, paperId: z.union([z.literal(""), idSchema]) }).safeParse({ name, paperId });
+  if (!parsed.success) return { status: "error", message: "Ugyldig tilknytning." };
+  const supabase = await createClient();
+  const { data, error: readError } = await supabase.from("investment_holdings").select("links").eq("id", 1).single();
+  const links = { ...(data?.links as Record<string, string> | undefined), [parsed.data.name]: parsed.data.paperId };
+  const { error } = readError
+    ? { error: readError }
+    : await supabase
+        .from("investment_holdings")
+        .update({ links, updated_at: new Date().toISOString() })
+        .eq("id", 1);
+  if (error) {
+    console.error("linkHolding:", error.code, error.message);
+    return { status: "error", message: "Tilknytningen kunne ikke gemmes. Prøv igen." };
+  }
+  done();
+  return { status: "success" };
+}
+
+/** Fjerner tallene. Tilknytningerne huskes til næste upload. */
+export async function clearHoldings(): Promise<Result> {
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("investment_holdings")
+    .update({ holdings: [], files: 0, imported_at: null, updated_at: new Date().toISOString() })
+    .eq("id", 1);
+  if (error) {
+    console.error("clearHoldings:", error.code, error.message);
+    return { status: "error", message: "Tallene kunne ikke fjernes. Prøv igen." };
+  }
+  done();
+  return { status: "success" };
+}
